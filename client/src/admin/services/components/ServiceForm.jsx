@@ -1,5 +1,7 @@
 // src/admin/services/components/ServiceForm.jsx
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Plus, X } from "lucide-react";
+import { Button, Card, Field, FormGrid, IconButton, Input, EditorLayout, SeoFields, SubmitButton, Swatches, Switch, TextField } from "../../../panel/ui";
 
 const ACCENT_SWATCHES = [
   "#e9afa3",
@@ -149,12 +151,7 @@ function normalizeFormData(initialData) {
 
 export default function ServiceForm({ initialData, onSubmit, isSaving }) {
   const isEdit = !!initialData;
-  const [form, setForm] = useState(normalizeFormData(initialData));
-  const [tab, setTab] = useState("basic");
-
-  useEffect(() => {
-    setForm(normalizeFormData(initialData));
-  }, [initialData]);
+  const [form, setForm] = useState(() => normalizeFormData(initialData));
 
   function set(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -214,269 +211,70 @@ export default function ServiceForm({ initialData, onSubmit, isSaving }) {
     onSubmit(payload);
   }
 
-  const inp = {
-    fontFamily: "'DM Sans',sans-serif",
-    fontSize: 14,
-    fontWeight: 300,
-    color: "#3a405a",
-    padding: "11px 14px",
-    borderRadius: 10,
-    border: "1px solid rgba(104,80,68,0.14)",
-    background: "#fdfaf8",
-    width: "100%",
-    outline: "none",
-    boxSizing: "border-box",
-  };
-
-  const lbl = {
-    fontFamily: "'DM Sans',sans-serif",
-    fontSize: 10.5,
-    fontWeight: 500,
-    letterSpacing: "0.13em",
-    textTransform: "uppercase",
-    color: "rgba(104,80,68,0.55)",
-    display: "block",
-    marginBottom: 6,
-  };
-
-  const fld = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 18 };
-
   return (
-    <form onSubmit={handleSubmit}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap');
-        .sf-tabs{display:flex;gap:4;margin-bottom:24px;border-bottom:1px solid rgba(104,80,68,0.09);flex-wrap:wrap;}
-        .sf-tab{padding:10px 18px;border:none;background:none;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:400;color:rgba(104,80,68,0.50);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color 0.2s,border-color 0.2s;}
-        .sf-tab.active{color:#3a405a;font-weight:500;border-bottom-color:#3a405a;}
-        .sf-row2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
-        .sf-swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
-        .sf-swatch{width:28px;height:28px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform 0.15s,border-color 0.15s;}
-        .sf-swatch.sel{border-color:#3a405a;transform:scale(1.15);}
-        .sf-hl-row{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
-        .sf-add-hl{padding:8px 16px;border-radius:8px;border:1px dashed rgba(104,80,68,0.20);background:none;font-family:'DM Sans',sans-serif;font-size:12px;color:rgba(104,80,68,0.50);cursor:pointer;margin-top:4px;}
-        .sf-save{padding:12px 32px;border-radius:10px;border:none;background:#3a405a;color:#f9dec9;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;letter-spacing:0.10em;text-transform:uppercase;cursor:pointer;transition:transform 0.2s,box-shadow 0.2s;}
-        .sf-save:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 20px rgba(58,64,90,0.20);}
-        .sf-save:disabled{opacity:0.65;cursor:not-allowed;}
-        @media (max-width: 768px){.sf-row2{grid-template-columns:1fr;}}
-      `}</style>
-
-      <div className="sf-tabs">
-        {["basic", "description", "seo"].map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={`sf-tab${tab === t ? " active" : ""}`}
-            onClick={() => setTab(t)}
-          >
-            {t === "basic" ? "Basic" : t === "description" ? "Description" : "SEO"}
-          </button>
-        ))}
-      </div>
-
-      {tab === "basic" && (
+    <EditorLayout
+      onSubmit={handleSubmit}
+      publish={
         <>
-          <div style={fld}>
-            <label style={lbl}>Title</label>
-            <input style={inp} value={form.title} onChange={(e) => set("title", e.target.value)} required />
-          </div>
-
-          <div className="sf-row2">
-            <div style={fld}>
-              <label style={lbl}>Slug</label>
-              <input style={inp} value={form.slug} onChange={(e) => set("slug", e.target.value)} />
-            </div>
-
-            <div style={fld}>
-              <label style={lbl}>Order</label>
-              <input
-                style={inp}
-                type="number"
-                value={form.order}
-                onChange={(e) => set("order", Number(e.target.value))}
-              />
-            </div>
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Tag</label>
-            <input style={inp} value={form.tag} onChange={(e) => set("tag", e.target.value)} placeholder="e.g. web" />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Tagline</label>
-            <input style={inp} value={form.tagline} onChange={(e) => set("tagline", e.target.value)} placeholder="Short tagline" />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Subtitle</label>
-            <input style={inp} value={form.subtitle} onChange={(e) => set("subtitle", e.target.value)} placeholder="Business test" />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Icon</label>
-            <input style={inp} value={form.icon} onChange={(e) => set("icon", e.target.value)} placeholder="emoji or URL" />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Accent Colour</label>
-            <div className="sf-swatches">
-              {ACCENT_SWATCHES.map((c) => (
-                <div
-                  key={c}
-                  className={`sf-swatch${form.accentColor === c ? " sel" : ""}`}
-                  style={{ background: c }}
-                  onClick={() => set("accentColor", c)}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18 }}>
-            <div
-              style={{
-                width: 40,
-                height: 22,
-                borderRadius: 11,
-                background: form.published ? "#3a405a" : "rgba(104,80,68,0.15)",
-                position: "relative",
-                cursor: "pointer",
-                transition: "background 0.2s",
-              }}
-              onClick={() => set("published", !form.published)}
-            >
-              <div
-                style={{
-                  position: "absolute",
-                  top: 3,
-                  left: form.published ? 21 : 3,
-                  width: 16,
-                  height: 16,
-                  borderRadius: "50%",
-                  background: "#fff",
-                  transition: "left 0.2s",
-                }}
-              />
-            </div>
-
-            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: "rgba(104,80,68,0.60)" }}>
-              {form.published ? "Published" : "Draft"}
-            </span>
-          </div>
+          <Switch checked={form.published} onChange={(v) => set("published", v)} label={form.published ? "Published" : "Draft"} />
+          <SubmitButton saving={isSaving} label={isEdit ? "Update service" : "Create service"} />
         </>
-      )}
-
-      {tab === "description" && (
+      }
+      side={
         <>
-          <div style={fld}>
-            <label style={lbl}>Short Description</label>
-            <textarea
-              style={{ ...inp, minHeight: 80, resize: "vertical" }}
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
+          <Card title="Look and order">
+          <TextField label="Icon" hint="Emoji or image URL" value={form.icon} onChange={(v) => set("icon", v)} />
+          <Field group label="Accent colour">
+            <Swatches colors={ACCENT_SWATCHES} value={form.accentColor} onChange={(c) => set("accentColor", c)} />
+          </Field>
+          <TextField label="Order" type="number" value={form.order} onChange={(v) => set("order", Number(v))} />
+          </Card>
+          <Card title="Search engines">
+            <SeoFields
+              title={form.metaTitle}
+              description={form.metaDescription}
+              onTitle={(v) => set("metaTitle", v)}
+              onDescription={(v) => set("metaDescription", v)}
+              url={`/services/${form.slug || "service-slug"}`}
+              fallbackTitle={form.title}
+              fallbackDescription={form.description}
             />
-          </div>
+          </Card>
+        </>
+      }
+    >
+      <Card title="Basics">
+        <FormGrid>
+          <TextField full label="Title" value={form.title} onChange={(v) => set("title", v)} required />
+          <TextField label="URL slug" value={form.slug} onChange={(v) => set("slug", v)} />
+          <TextField label="Tag" value={form.tag} onChange={(v) => set("tag", v)} placeholder="web" />
+          <TextField label="Tagline" value={form.tagline} onChange={(v) => set("tagline", v)} />
+          <TextField label="Subtitle" value={form.subtitle} onChange={(v) => set("subtitle", v)} />
+        </FormGrid>
+      </Card>
 
-          <div style={fld}>
-            <label style={lbl}>Features</label>
-            <input
-              style={inp}
-              value={form.features}
-              onChange={(e) => set("features", e.target.value)}
-              placeholder="comma separated features"
-            />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Keywords</label>
-            <input
-              style={inp}
-              value={form.keywords}
-              onChange={(e) => set("keywords", e.target.value)}
-              placeholder="seo keywords"
-            />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Full Description (HTML allowed)</label>
-            <textarea
-              style={{ ...inp, minHeight: 220, resize: "vertical", fontSize: 13 }}
-              value={form.content}
-              onChange={(e) => set("content", e.target.value)}
-            />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Highlights</label>
+      <Card title="Description">
+        <FormGrid>
+          <TextField multiline label="Short description" value={form.description} onChange={(v) => set("description", v)} />
+          <TextField label="Features" hint="Separate with commas" value={form.features} onChange={(v) => set("features", v)} />
+          <TextField label="Keywords" hint="Separate with commas" value={form.keywords} onChange={(v) => set("keywords", v)} />
+          <TextField multiline label="Full description" hint="HTML allowed" rows={10} value={form.content} onChange={(v) => set("content", v)} />
+          <Field group full label="Highlights">
             {form.highlights.map((h, i) => (
-              <div key={i} className="sf-hl-row">
-                <input
-                  style={{ ...inp }}
+              <div key={i} className="dm-repeat">
+                <Input
+                  aria-label={`Highlight ${i + 1}`}
+                  placeholder={`Highlight ${i + 1}`}
                   value={typeof h === "string" ? h : normalizeHighlightItem(h)}
                   onChange={(e) => setHL(i, e.target.value)}
-                  placeholder={`Highlight ${i + 1}`}
                 />
-                {form.highlights.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => remHL(i)}
-                    style={{
-                      padding: "8px 12px",
-                      border: "1px solid rgba(192,57,43,0.18)",
-                      borderRadius: 8,
-                      background: "rgba(192,57,43,0.05)",
-                      color: "#c0392b",
-                      cursor: "pointer",
-                      fontSize: 16,
-                      flexShrink: 0,
-                    }}
-                  >
-                    ×
-                  </button>
-                )}
+                {form.highlights.length > 1 && <IconButton label={`Remove highlight ${i + 1}`} icon={X} onClick={() => remHL(i)} />}
               </div>
             ))}
-            <button type="button" className="sf-add-hl" onClick={addHL}>
-              + Add Highlight
-            </button>
-          </div>
-        </>
-      )}
-
-      {tab === "seo" && (
-        <>
-          <div style={fld}>
-            <label style={lbl}>Meta Title</label>
-            <input
-              style={inp}
-              value={form.metaTitle}
-              onChange={(e) => set("metaTitle", e.target.value)}
-            />
-          </div>
-
-          <div style={fld}>
-            <label style={lbl}>Meta Description</label>
-            <textarea
-              style={{ ...inp, minHeight: 100, resize: "vertical" }}
-              value={form.metaDescription}
-              onChange={(e) => set("metaDescription", e.target.value)}
-            />
-          </div>
-        </>
-      )}
-
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          paddingTop: 8,
-          borderTop: "1px solid rgba(104,80,68,0.07)",
-          marginTop: 8,
-        }}
-      >
-        <button type="submit" className="sf-save" disabled={isSaving}>
-          {isSaving ? "Saving…" : isEdit ? "Update Service" : "Create Service"}
-        </button>
-      </div>
-    </form>
+            <div><Button size="sm" icon={Plus} onClick={addHL}>Add highlight</Button></div>
+          </Field>
+        </FormGrid>
+      </Card>
+    </EditorLayout>
   );
 }

@@ -1,6 +1,6 @@
 // src/App.jsx
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import Header from "./components/layout/Header";
 import Footer from "./components/layout/Footer";
 // Site-wide JSON-LD (Organization/LocalBusiness/WebSite/FAQ) is injected
@@ -24,38 +24,44 @@ import TeamPage            from "./pages/TeamPage";
 import TeamDetailPage      from "./pages/TeamDetailPage";
 import DynamicPage         from "./pages/DynamicPage";
 
-// Admin pages
-import AdminLayout           from "./admin/layout/AdminLayout";
-import ProtectedRoute        from "./components/ProtectedRoute";
-import InternProtectedRoute  from "./components/InternProtectedRoute";
-import AdminLoginPage        from "./admin/login";
-import DashboardPage         from "./admin/dashboard";
-import AdminBlogPage         from "./admin/blog";
-import NewBlogPage           from "./admin/blog/new";
-import BlogEditor            from "./admin/blog/edit";
-import AdminPortfolioPage    from "./admin/portfolio";
-import NewPortfolioPage      from "./admin/portfolio/new";
-import EditPortfolioPage     from "./admin/portfolio/edit";
-import AdminServicesPage     from "./admin/services";
-import NewServicePage        from "./admin/services/new";
-import EditServicePage       from "./admin/services/edit";
-import AdminCareersPage      from "./admin/careers";
-import AdminCareerEditor     from "./admin/careers/editor";
-import ApplicationsPage      from "./admin/careers/applications";
-import InternshipsPage       from "./admin/internships";
-import LeadsPage             from "./admin/leads";
-import TeamAdminPage         from "./admin/pages/team/TeamAdminPage";
-import TestimonialsAdminPage from "./admin/pages/testimonials/TestimonialsAdminPage";
-import SeoPage               from "./admin/seo";
-import SiteSettingsPage      from "./admin/settings";
-import AdminPagesPage        from "./admin/pages/pages/AdminPagesPage";
-import HomePageEditor        from "./admin/pages/pages/HomePageEditor";
-import AboutPageEditor       from "./admin/pages/pages/AboutPageEditor";
-import ContactPageEditor     from "./admin/pages/pages/ContactPageEditor";
-import PageEditor            from "./admin/pages/pages/PageEditor";
-import InternLoginPage       from "./pages/intern/InternLoginPage";
-import { InternDashboardPage, InternProfilePage, InternReportsPage, InternTasksPage, InternAttendancePage, InternCertificatesPage } from "./pages/intern/InternPortalPages";
 import VerifyCertificatePage from "./pages/VerifyCertificatePage";
+
+// Admin and intern panels are loaded on demand, so public visitors never download them.
+const PanelRoot             = lazy(() => import("./panel/PanelRoot"));
+const ProtectedRoute        = lazy(() => import("./components/ProtectedRoute"));
+const InternProtectedRoute  = lazy(() => import("./components/InternProtectedRoute"));
+const AdminLoginPage        = lazy(() => import("./admin/login"));
+const DashboardPage         = lazy(() => import("./admin/dashboard"));
+const AdminBlogPage         = lazy(() => import("./admin/blog"));
+const NewBlogPage           = lazy(() => import("./admin/blog/new"));
+const BlogEditor            = lazy(() => import("./admin/blog/edit"));
+const AdminPortfolioPage    = lazy(() => import("./admin/portfolio"));
+const NewPortfolioPage      = lazy(() => import("./admin/portfolio/new"));
+const EditPortfolioPage     = lazy(() => import("./admin/portfolio/edit"));
+const AdminServicesPage     = lazy(() => import("./admin/services"));
+const NewServicePage        = lazy(() => import("./admin/services/new"));
+const EditServicePage       = lazy(() => import("./admin/services/edit"));
+const AdminCareersPage      = lazy(() => import("./admin/careers"));
+const AdminCareerEditor     = lazy(() => import("./admin/careers/editor"));
+const ApplicationsPage      = lazy(() => import("./admin/careers/applications"));
+const InternshipsPage       = lazy(() => import("./admin/internships"));
+const LeadsPage             = lazy(() => import("./admin/leads"));
+const TeamAdminPage         = lazy(() => import("./admin/pages/team/TeamAdminPage"));
+const TestimonialsAdminPage = lazy(() => import("./admin/pages/testimonials/TestimonialsAdminPage"));
+const SeoPage               = lazy(() => import("./admin/seo"));
+const SiteSettingsPage      = lazy(() => import("./admin/settings"));
+const AdminPagesPage        = lazy(() => import("./admin/pages/pages/AdminPagesPage"));
+const HomePageEditor        = lazy(() => import("./admin/pages/pages/HomePageEditor"));
+const AboutPageEditor       = lazy(() => import("./admin/pages/pages/AboutPageEditor"));
+const ContactPageEditor     = lazy(() => import("./admin/pages/pages/ContactPageEditor"));
+const PageEditor            = lazy(() => import("./admin/pages/pages/PageEditor"));
+const InternLoginPage       = lazy(() => import("./pages/intern/InternLoginPage"));
+const InternDashboardPage   = lazy(() => import("./pages/intern/InternDashboardPage"));
+const InternProfilePage     = lazy(() => import("./pages/intern/InternProfilePage"));
+const InternReportsPage     = lazy(() => import("./pages/intern/InternReportsPage"));
+const InternTasksPage       = lazy(() => import("./pages/intern/InternTasksPage"));
+const InternAttendancePage  = lazy(() => import("./pages/intern/InternAttendancePage"));
+const InternCertificatesPage = lazy(() => import("./pages/intern/InternCertificatesPage"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -89,19 +95,6 @@ function NotFoundPage() {
   );
 }
 
-// Wraps every protected admin page — no Header/Footer, has sidebar
-const A = ({ children }) => (
-  <ProtectedRoute>
-    <AdminLayout>{children}</AdminLayout>
-  </ProtectedRoute>
-);
-
-const I = ({ children }) => (
-  <InternProtectedRoute>
-    {children}
-  </InternProtectedRoute>
-);
-
 // Splits public layout (Header/Footer) from admin layout
 function AppShell() {
   const { pathname } = useLocation();
@@ -111,6 +104,7 @@ function AppShell() {
   return (
     <>
       {!isAdmin && !isIntern && <Header />}
+      <Suspense fallback={<div style={{ minHeight: "100vh" }} />}>
       <Routes>
 
         {/* ── Public routes ── */}
@@ -134,46 +128,54 @@ function AppShell() {
         <Route path="/team/:slug"          element={<TeamDetailPage />} />
         <Route path="/:slug"         element={<DynamicPage />} />
 
-        {/* ── Admin: login (no layout, no protection) ── */}
-        <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/intern" element={<Navigate to="/intern/login" replace />} />
-        <Route path="/intern/login" element={<InternLoginPage />} />
-        <Route path="/intern/dashboard" element={<I><InternDashboardPage /></I>} />
-        <Route path="/intern/profile" element={<I><InternProfilePage /></I>} />
-        <Route path="/intern/reports" element={<I><InternReportsPage /></I>} />
-        <Route path="/intern/tasks" element={<I><InternTasksPage /></I>} />
-        <Route path="/intern/attendance" element={<I><InternAttendancePage /></I>} />
-        <Route path="/intern/certificates" element={<I><InternCertificatesPage /></I>} />
 
-        {/* ── Admin: protected + wrapped in AdminLayout ── */}
-        <Route path="/admin"                           element={<A><DashboardPage /></A>} />
-        <Route path="/admin/blog"                      element={<A><AdminBlogPage /></A>} />
-        <Route path="/admin/blog/new"                  element={<A><NewBlogPage /></A>} />
-        <Route path="/admin/blog/:slug"                element={<A><BlogEditor /></A>} />
-        <Route path="/admin/portfolio"                 element={<A><AdminPortfolioPage /></A>} />
-        <Route path="/admin/portfolio/new"             element={<A><NewPortfolioPage /></A>} />
-        <Route path="/admin/portfolio/edit/:slug"      element={<A><EditPortfolioPage /></A>} />
-        <Route path="/admin/services"                  element={<A><AdminServicesPage /></A>} />
-        <Route path="/admin/services/new"              element={<A><NewServicePage /></A>} />
-        <Route path="/admin/services/edit/:slug"       element={<A><EditServicePage /></A>} />
-        <Route path="/admin/careers"                   element={<A><AdminCareersPage /></A>} />
-        <Route path="/admin/careers/new"               element={<A><AdminCareerEditor /></A>} />
-        <Route path="/admin/careers/:id"               element={<A><AdminCareerEditor /></A>} />
-        <Route path="/admin/careers/:id/applications"  element={<A><ApplicationsPage /></A>} />
-        <Route path="/admin/internships"               element={<A><InternshipsPage /></A>} />
-        <Route path="/admin/leads"                     element={<A><LeadsPage /></A>} />
-        <Route path="/admin/team"                      element={<A><TeamAdminPage /></A>} />
-        <Route path="/admin/testimonials"              element={<A><TestimonialsAdminPage /></A>} />
-        <Route path="/admin/seo"                       element={<A><SeoPage /></A>} />
-        <Route path="/admin/settings"                  element={<A><SiteSettingsPage /></A>} />
-        <Route path="/admin/pages"                     element={<A><AdminPagesPage /></A>} />
-        <Route path="/admin/pages/home"                element={<A><HomePageEditor /></A>} />
-        <Route path="/admin/pages/about"               element={<A><AboutPageEditor /></A>} />
-        <Route path="/admin/pages/contact"             element={<A><ContactPageEditor /></A>} />
-        <Route path="/admin/pages/:slug"               element={<A><PageEditor /></A>} />
+        {/* ── Panels: PanelRoot holds theme and styles; the guards render the shell once ── */}
+        <Route element={<PanelRoot />}>
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/intern/login" element={<InternLoginPage />} />
+
+          <Route element={<InternProtectedRoute />}>
+            <Route path="/intern/dashboard"      element={<InternDashboardPage />} />
+            <Route path="/intern/profile"        element={<InternProfilePage />} />
+            <Route path="/intern/reports"        element={<InternReportsPage />} />
+            <Route path="/intern/tasks"          element={<InternTasksPage />} />
+            <Route path="/intern/attendance"     element={<InternAttendancePage />} />
+            <Route path="/intern/certificates"   element={<InternCertificatesPage />} />
+          </Route>
+
+          <Route element={<ProtectedRoute />}>
+            <Route path="/admin"                         element={<DashboardPage />} />
+            <Route path="/admin/blog"                    element={<AdminBlogPage />} />
+            <Route path="/admin/blog/new"                element={<NewBlogPage />} />
+            <Route path="/admin/blog/:slug"              element={<BlogEditor />} />
+            <Route path="/admin/portfolio"               element={<AdminPortfolioPage />} />
+            <Route path="/admin/portfolio/new"           element={<NewPortfolioPage />} />
+            <Route path="/admin/portfolio/edit/:slug"    element={<EditPortfolioPage />} />
+            <Route path="/admin/services"                element={<AdminServicesPage />} />
+            <Route path="/admin/services/new"            element={<NewServicePage />} />
+            <Route path="/admin/services/edit/:slug"     element={<EditServicePage />} />
+            <Route path="/admin/careers"                 element={<AdminCareersPage />} />
+            <Route path="/admin/careers/new"             element={<AdminCareerEditor />} />
+            <Route path="/admin/careers/:id"             element={<AdminCareerEditor />} />
+            <Route path="/admin/careers/:id/applications" element={<ApplicationsPage />} />
+            <Route path="/admin/internships"             element={<InternshipsPage />} />
+            <Route path="/admin/leads"                   element={<LeadsPage />} />
+            <Route path="/admin/team"                    element={<TeamAdminPage />} />
+            <Route path="/admin/testimonials"            element={<TestimonialsAdminPage />} />
+            <Route path="/admin/seo"                     element={<SeoPage />} />
+            <Route path="/admin/settings"                element={<SiteSettingsPage />} />
+            <Route path="/admin/pages"                   element={<AdminPagesPage />} />
+            <Route path="/admin/pages/home"              element={<HomePageEditor />} />
+            <Route path="/admin/pages/about"             element={<AboutPageEditor />} />
+            <Route path="/admin/pages/contact"           element={<ContactPageEditor />} />
+            <Route path="/admin/pages/:slug"             element={<PageEditor />} />
+          </Route>
+        </Route>
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </Suspense>
       {!isAdmin && !isIntern && <Footer />}
     </>
   );

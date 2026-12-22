@@ -1,318 +1,205 @@
 // src/admin/leads/index.jsx
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useOutletContext, useSearchParams } from "react-router-dom";
+import { Trash2 } from "lucide-react";
 import { adminApi } from "../../lib/api";
+import { useFeedback } from "../../panel/context";
+import { formatDate } from "../../panel/format";
+import { useAsync, useDebounced, useOpenItem, useOptimistic, usePager, useView } from "../../panel/hooks";
+import {
+  Board, Button, Card, Cell, DataTable, EmptyState, Inspector, PageHeader, PanelLoading, SearchInput, Segmented,
+  SelectField, SplitView, StatusPill, ViewSwitch,
+} from "../../panel/ui";
 
-const TABS = ["all", "new", "contacted", "closed"];
-const STATUS_OPTIONS = ["new", "contacted", "closed"];
+const STATUSES = [["new", "New", "green"], ["contacted", "Contacted", "blue"], ["closed", "Closed", "neutral"]];
+const KEYS = STATUSES.map(([key]) => key);
+const TABS = ["all", ...KEYS];
+const LANE_STEP = 15;
 
-const STATUS_BG = {
-contacted: "rgba(153,178,221,0.15)",
-  closed: "rgba(249,222,201,0.40)",
-  new: "rgba(39,174,96,0.10)",
-  
-};
-
-const STATUS_COL = {
-contacted: "#3a405a",
-  closed: "#8b5e3c",
-  new: "#27ae60",
-  
-};
-
-function formatDate(date) {
-  if (!date) return "—";
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+async function fetchLeads(params) {
+  const res = await adminApi.getLeads(params);
+  const payload = res?.data ?? res ?? [];
+  const rows = Array.isArray(payload) ? payload : [];
+  return { rows, total: res?.meta?.total ?? rows.length };
 }
 
+const statusOf = (lead) => (KEYS.includes(lead.status) ? lead.status : "new");
+
 export default function LeadsPage() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState("all");
+  const { toast, confirm } = useFeedback();
+  const { reload: refreshSummary } = useOutletContext();
+  const [params, setParams] = useSearchParams();
+  const [view, setView] = useView("leads", ["board", "table"]);
   const [search, setSearch] = useState("");
-  const [viewing, setViewing] = useState(null);
-  const [error, setError] = useState("");
-  const [deletingId, setDeletingId] = useState(null);
-  const [updatingStatusId, setUpdatingStatusId] = useState(null);
+  const query = useDebounced(search.trim());
+  const [openId, setOpen] = useOpenItem();
+  const [limits, setLimits] = useState({});
+  const board = view === "board";
+  const tab = TABS.includes(params.get("status")) ? params.get("status") : "all";
+  const pager = usePager(`${tab}|${query}`);
 
-  useEffect(() => {
-    fetchLeads();
-  }, [tab, search]);
+  const { data, loading, error, reload } = useAsync(
+    async () => {
+      const base = query ? { search: query } : {};
+      if (!board) {
+        return fetchLeads({ ...base, ...(tab !== "all" && { status: tab }), page: pager.page, limit: pager.size });
+      }
+      const lanes = await Promise.all(KEYS.map((status) => fetchLeads({ ...base, status, page: 1, limit: limits[status] || LANE_STEP })));
+      return { rows: lanes.flatMap((lane) => lane.rows), totals: Object.fromEntries(KEYS.map((key, i) => [key, lanes[i].total])) };
+    },
+    board ? `board|${query}|${JSON.stringify(limits)}` : `${tab}|${query}|${pager.page}|${pager.size}`
+  );
 
-  async function fetchLeads() {
-    setLoading(true);
-    setError("");
+  const saved = data?.rows || [];
+  const [leads, move] = useOptimistic(saved);
 
+  async function refresh() {
+    await reload();
+    refreshSummary();
+  }
+
+  async function setStatus(lead, status) {
     try {
-      const params = {};
-      if (tab !== "all") params.status = tab;
-      if (search.trim()) params.search = search.trim();
-
-      const res = await adminApi.getLeads(params);
-      const payload = res?.data ?? res ?? [];
-      setLeads(Array.isArray(payload) ? payload : []);
+      await move(lead.id, { status }, async () => {
+        await adminApi.updateLead(lead.id, { ...lead, status });
+        await refresh();
+      });
+      toast.success(`Lead marked as ${status}.`);
     } catch (e) {
       console.error(e);
-      setError(e?.message || "Failed to load leads.");
-      setLeads([]);
-    } finally {
-      setLoading(false);
+      toast.error(e?.message || "Failed to update lead.");
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm("Delete this lead?")) return;
-
-    try {
-      setDeletingId(id);
-      await adminApi.deleteLead(id);
-
-      setLeads((prev) => prev.filter((x) => x.id !== id));
-      setViewing((prev) => (prev?.id === id ? null : prev));
-    } catch (e) {
-      console.error(e);
-      alert(e?.message || "Failed to delete lead.");
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
-  async function updateStatus(id, status) {
-    try {
-      setUpdatingStatusId(id);
-
-      const current = leads.find((x) => x.id === id) || viewing || {};
-      const payload = {
-        ...current,
-        status,
-      };
-
-      await adminApi.updateLead(id, payload);
-
-      setLeads((prev) =>
-        prev.map((x) => (x.id === id ? { ...x, status } : x))
-      );
-
-      setViewing((prev) =>
-        prev?.id === id ? { ...prev, status } : prev
-      );
-    } catch (e) {
-      console.error(e);
-      alert(e?.message || "Failed to update lead.");
-    } finally {
-      setUpdatingStatusId(null);
-    }
-  }
-
-  const tableContent = useMemo(() => {
-    if (loading) {
-      return (
-        <tr>
-          <td colSpan={6} className="ld-empty">
-            Loading…
-          </td>
-        </tr>
-      );
-    }
-
-    if (error) {
-      return (
-        <tr>
-          <td colSpan={6} className="ld-empty" style={{ color: "#c0392b" }}>
-            {error}
-          </td>
-        </tr>
-      );
-    }
-
-    if (leads.length === 0) {
-      return (
-        <tr>
-          <td colSpan={6} className="ld-empty">
-            No leads found.
-          </td>
-        </tr>
-      );
-    }
-
-    return leads.map((lead) => {
-      const status = lead.status || "new";
-
-      return (
-        <tr key={lead.id}>
-          <td style={{ fontWeight: 400 }}>{lead.name || "—"}</td>
-          <td style={{ color: "rgba(104,80,68,0.55)" }}>{lead.email || "—"}</td>
-          <td style={{ color: "rgba(104,80,68,0.45)", fontSize: 12 }}>
-            {lead.inquiryType || "—"}
-          </td>
-          <td style={{ color: "rgba(104,80,68,0.45)", fontSize: 12 }}>
-            {formatDate(lead.submittedAt || lead.created_at)}
-          </td>
-          <td>
-            <span
-              className="ld-badge"
-              style={{
-                background:
-                  STATUS_BG[status] || "rgba(104,80,68,0.06)",
-                color: STATUS_COL[status] || "#3a405a",
-              }}
-            >
-              {status}
-            </span>
-          </td>
-          <td>
-            <button className="ld-view-btn" onClick={() => setViewing(lead)}>
-              View
-            </button>
-          </td>
-        </tr>
-      );
+  async function handleDelete(lead) {
+    const ok = await confirm({
+      title: "Delete this lead?",
+      body: `The enquiry from ${lead.name || lead.email || "this person"} will be removed for good.`,
+      confirmLabel: "Delete lead",
+      danger: true,
     });
-  }, [loading, error, leads]);
+    if (!ok) return;
+    try {
+      await adminApi.deleteLead(lead.id);
+      setOpen(null);
+      toast.success("Lead deleted.");
+      // Deleting the last row of a page steps back to the previous one.
+      if (!board && leads.length === 1 && pager.page > 1) pager.setPage(pager.page - 1);
+      else await refresh();
+    } catch (e) {
+      console.error(e);
+      toast.error(e?.message || "Failed to delete lead.");
+    }
+  }
+
+  const lanes = STATUSES.map(([key, label, tone]) => {
+    const rows = leads.filter((lead) => statusOf(lead) === key);
+    const loaded = saved.filter((lead) => statusOf(lead) === key).length;
+    return {
+      key,
+      label,
+      tone,
+      rows,
+      total: (data?.totals?.[key] ?? loaded) + rows.length - loaded,
+      onMore: () => setLimits((prev) => ({ ...prev, [key]: (prev[key] || LANE_STEP) + LANE_STEP })),
+    };
+  });
+
+  const columns = [
+    { key: "name", header: "Name", render: (lead) => <Cell title={lead.name} sub={lead.email} /> },
+    { key: "inquiryType", header: "Service", className: "is-muted" },
+    { key: "date", header: "Received", className: "is-muted is-nowrap", render: (lead) => formatDate(lead.submittedAt || lead.created_at) },
+    { key: "status", header: "Status", render: (lead) => <StatusPill status={statusOf(lead)} /> },
+    { key: "actions", header: <span className="dm-sr">Actions</span>, className: "is-actions", render: (lead) => <Button size="sm" onClick={() => setOpen(lead.id)}>Open</Button> },
+  ];
+
+  const filtered = query || (!board && tab !== "all");
 
   return (
-    <div className="ld-root">
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap');
-        *{box-sizing:border-box;}
-        .ld-root{display:flex;flex-direction:column;gap:24px;animation:ldFade 0.4s ease both;}
-        @keyframes ldFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-        .ld-heading{font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:400;color:#3a405a;margin:0;}
-        .ld-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
-        .ld-search{flex:1;min-width:200px;padding:10px 14px;border-radius:10px;border:1px solid rgba(104,80,68,0.14);background:#fdfaf8;font-family:'DM Sans',sans-serif;font-size:13px;color:#3a405a;outline:none;}
-        .ld-tab{padding:8px 16px;border-radius:8px;border:1px solid rgba(104,80,68,0.14);background:#ffffff;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:400;color:rgba(104,80,68,0.55);cursor:pointer;transition:all 0.15s;text-transform:capitalize;}
-        .ld-tab.active{background:#3a405a;color:#f9dec9;border-color:#3a405a;}
-        .ld-table{background:#ffffff;border:1px solid rgba(104,80,68,0.09);border-radius:16px;overflow:hidden;}
-        .ld-table-wrap{overflow-x:auto;}
-        .ld-table table{width:100%;border-collapse:collapse;min-width:760px;}
-        .ld-table th{font-family:'DM Sans',sans-serif;font-size:9.5px;font-weight:500;letter-spacing:0.16em;text-transform:uppercase;color:rgba(104,80,68,0.40);padding:14px 20px;text-align:left;border-bottom:1px solid rgba(104,80,68,0.07);background:#fdfaf8;}
-        .ld-table td{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:300;color:#3a405a;padding:14px 20px;border-bottom:1px solid rgba(104,80,68,0.06);vertical-align:middle;}
-        .ld-table tr:last-child td{border-bottom:none;}
-        .ld-table tr:hover td{background:rgba(104,80,68,0.015);}
-        .ld-badge{display:inline-block;padding:3px 10px;border-radius:20px;font-family:'DM Sans',sans-serif;font-size:10.5px;font-weight:500;text-transform:capitalize;}
-        .ld-view-btn{padding:6px 14px;border-radius:7px;border:1px solid rgba(104,80,68,0.14);background:#fdfaf8;font-family:'DM Sans',sans-serif;font-size:11px;color:#3a405a;cursor:pointer;}
-        .ld-view-btn:hover{background:#f7f1ee;}
-        .ld-empty{text-align:center;padding:60px 20px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:300;color:rgba(104,80,68,0.40);}
-
-        .ld-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.35);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;}
-        .ld-modal{background:#ffffff;border-radius:20px;padding:36px;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.15);}
-        .ld-modal-close{position:absolute;top:16px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:rgba(104,80,68,0.40);}
-        .ld-modal-name{font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:400;color:#3a405a;margin:0 0 4px;}
-        .ld-modal-email{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:300;color:rgba(104,80,68,0.55);margin:0 0 20px;}
-        .ld-modal-field{margin-bottom:16px;}
-        .ld-modal-label{font-family:'DM Sans',sans-serif;font-size:9.5px;font-weight:500;letter-spacing:0.14em;text-transform:uppercase;color:rgba(104,80,68,0.40);margin:0 0 4px;}
-        .ld-modal-val{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:300;color:#3a405a;white-space:pre-wrap;line-height:1.7;}
-        .ld-modal-actions{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap;}
-        .ld-status-sel{padding:9px 14px;border-radius:10px;border:1px solid rgba(104,80,68,0.14);background:#fdfaf8;font-family:'DM Sans',sans-serif;font-size:13px;color:#3a405a;outline:none;flex:1;}
-        .ld-del-btn{padding:9px 20px;border-radius:10px;border:1px solid rgba(192,57,43,0.18);background:rgba(192,57,43,0.05);font-family:'DM Sans',sans-serif;font-size:12px;color:#c0392b;cursor:pointer;}
-        .ld-del-btn:disabled,.ld-status-sel:disabled{opacity:0.65;cursor:not-allowed;}
-
-        @media (max-width: 768px){
-          .ld-modal{padding:24px;}
-        }
-      `}</style>
-
-      <h1 className="ld-heading">Leads</h1>
-
-      <div className="ld-toolbar">
-        <input
-          className="ld-search"
-          placeholder="Search by name or email…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        {TABS.map((t) => (
-          <button
-            key={t}
-            className={`ld-tab${tab === t ? " active" : ""}`}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
+    <div className="dm-stack">
+      <PageHeader
+        title="Leads"
+        description="Enquiries sent through the website."
+        loading={!data}
+        figures={board ? lanes.map((lane) => ({ label: lane.label, value: lane.total })) : [{ label: tab === "all" ? "All leads" : tab, value: data?.total }]}
+      />
+      <div className="dm-toolbar">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search name or email" />
+        {!board && <Segmented label="Status" options={TABS} value={tab} onChange={(next) => setParams(next === "all" ? {} : { status: next }, { replace: true })} />}
+        <ViewSwitch views={["board", "table"]} value={view} onChange={setView} />
       </div>
 
-      <div className="ld-table">
-        <div className="ld-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Service</th>
-                <th>Date</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>{tableContent}</tbody>
-          </table>
-        </div>
-      </div>
-
-      {viewing && (
-        <div className="ld-overlay" onClick={() => setViewing(null)}>
-          <div className="ld-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="ld-modal-close" onClick={() => setViewing(null)}>
-              ×
-            </button>
-
-            <p className="ld-modal-name">{viewing.name || "Lead"}</p>
-            <p className="ld-modal-email">{viewing.email || "—"}</p>
-
-            {[
-              ["Phone", viewing.phone],
-              ["Service", viewing.service],
-              ["Budget", viewing.budget],
-              ["Timeline", viewing.timeline],
-              ["Date", formatDate(viewing.submittedAt || viewing.created_at)],
-            ]
-              .filter(([, v]) => v)
-              .map(([label, val]) => (
-                <div key={label} className="ld-modal-field">
-                  <p className="ld-modal-label">{label}</p>
-                  <p className="ld-modal-val">{val}</p>
-                </div>
-              ))}
-
-            {viewing.message && (
-              <div className="ld-modal-field">
-                <p className="ld-modal-label">Message</p>
-                <p className="ld-modal-val">{viewing.message}</p>
-              </div>
-            )}
-
-            <div className="ld-modal-actions">
-              <select
-                className="ld-status-sel"
-                value={viewing.status || "new"}
-                disabled={updatingStatusId === viewing.id}
-                onChange={(e) => updateStatus(viewing.id, e.target.value)}
-              >
-                {STATUS_OPTIONS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                className="ld-del-btn"
-                disabled={deletingId === viewing.id}
-                onClick={() => handleDelete(viewing.id)}
-              >
-                {deletingId === viewing.id ? "Deleting…" : "Delete"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SplitView
+        inspector={openId && <LeadInspector key={openId} id={openId} found={leads.find((lead) => String(lead.id) === openId)} onClose={() => setOpen(null)} onStatus={setStatus} onDelete={handleDelete} />}
+      >
+        {board && !error ? (
+          <Board
+            lanes={lanes}
+            loading={loading}
+            openId={openId}
+            onOpen={setOpen}
+            onMove={setStatus}
+            card={(lead) => ({ title: lead.name || lead.email, text: lead.message, meta: [formatDate(lead.submittedAt || lead.created_at), lead.inquiryType].filter(Boolean).join(" · ") })}
+          />
+        ) : (
+          <Card flush>
+            <DataTable
+              columns={columns}
+              rows={leads}
+              pagination={{ ...pager, total: data?.total || 0 }}
+              loading={loading}
+              error={error}
+              onRetry={reload}
+              onRowClick={(lead) => setOpen(lead.id)}
+              empty={filtered ? { title: "No leads match", body: "Try another search or status." } : { title: "No leads yet", body: "Enquiries from the contact form will show up here." }}
+            />
+          </Card>
+        )}
+      </SplitView>
     </div>
+  );
+}
+
+/** Loads the lead itself when it is not in the current list, for example after a refresh. */
+function LeadInspector({ id, found, onClose, onStatus, onDelete }) {
+  const missing = !found;
+  const { data, loading } = useAsync(async () => {
+    if (!missing) return null;
+    const res = await adminApi.getLead(id);
+    return res?.data ?? res;
+  }, `${id}|${missing}`);
+  const lead = found || data;
+
+  if (!lead) {
+    return (
+      <Inspector title="Lead" onClose={onClose}>
+        {loading ? <PanelLoading /> : <EmptyState title="Lead not found">It may have been deleted.</EmptyState>}
+      </Inspector>
+    );
+  }
+
+  const details = [
+    ["Email", lead.email && <a className="dm-link" href={`mailto:${lead.email}`}>{lead.email}</a>],
+    ["Phone", lead.phone && <a className="dm-link" href={`tel:${lead.phone}`}>{lead.phone}</a>],
+    ["Service", lead.service || lead.inquiryType],
+    ["Budget", lead.budget],
+    ["Timeline", lead.timeline],
+    ["Received", formatDate(lead.submittedAt || lead.created_at)],
+    ["From page", lead.sourcePage],
+  ].filter(([, value]) => value);
+
+  return (
+    <Inspector
+      title={lead.name || "Lead"}
+      description={lead.email}
+      onClose={onClose}
+      footer={<Button variant="danger-soft" icon={Trash2} onClick={() => onDelete(lead)}>Delete lead</Button>}
+    >
+      <SelectField label="Status" options={STATUSES.map(([key, label]) => [key, label])} value={statusOf(lead)} onChange={(status) => onStatus(lead, status)} />
+      {lead.message && <div className="dm-prose"><h3>Message</h3><p>{lead.message}</p></div>}
+      <dl className="dm-details">
+        {details.map(([label, value]) => [<dt key={label}>{label}</dt>, <dd key={`${label}-value`}>{value}</dd>])}
+      </dl>
+    </Inspector>
   );
 }

@@ -18,6 +18,8 @@ async function apiFetch(path, options = {}) {
     const error = new Error(err.message || `API error ${res.status}`);
     error.code = err.code;
     error.status = res.status;
+    // Lets the panel guards send the user to login when a session expires mid-visit.
+    if (res.status === 401) window.dispatchEvent(new CustomEvent("dm:unauthorized", { detail: path }));
     throw error;
   }
 

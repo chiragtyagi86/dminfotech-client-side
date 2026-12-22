@@ -1,41 +1,16 @@
-import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { internApi } from "../lib/api";
+import InternLayout from "../pages/intern/InternLayout";
+import { PanelLoading } from "../panel/ui";
+import useSession from "./useSession";
 
-export default function InternProtectedRoute({ children }) {
+const verifyIntern = () => internApi.me().then(() => true);
+
+export default function InternProtectedRoute() {
   const location = useLocation();
-  const [status, setStatus] = useState("checking");
+  const { status } = useSession(verifyIntern, "/intern");
 
-  useEffect(() => {
-    let mounted = true;
-
-    async function verifyInternSession() {
-      try {
-        await internApi.me();
-        if (mounted) setStatus("ok");
-      } catch {
-        if (mounted) setStatus("denied");
-      }
-    }
-
-    verifyInternSession();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  if (status === "checking") {
-    return (
-      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f5f0eb" }}>
-        <div style={{ color: "#3a405a", fontFamily: "'DM Sans', sans-serif" }}>Loading...</div>
-      </div>
-    );
-  }
-
-  if (status === "denied") {
-    return <Navigate to="/intern/login" replace state={{ from: location.pathname }} />;
-  }
-
-  return children;
+  if (status === "checking") return <PanelLoading full />;
+  if (status === "denied") return <Navigate to="/intern/login" replace state={{ from: location.pathname }} />;
+  return <InternLayout />;
 }

@@ -1,0 +1,81 @@
+/* Admin and intern panel styles. Every class is prefixed dm- and every token is
+   scoped to .dm-panel, so nothing here can affect the public website. */
+
+.dm-panel {
+  --btn: #6d28d9;
+  --btn-hover: #5b21b6;
+  --on-btn: #ffffff;
+  --radius: 6px;
+  --radius-lg: 8px;
+
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --sidebar: #fafafa;
+  --sunken: #f7f7f8;
+  --hover: rgba(17, 17, 20, 0.04);
+  --active: rgba(109, 40, 217, 0.08);
+  --border: #e6e6e9;
+  --border-strong: #cfcfd6;
+  --text: #17171c;
+  --muted: #61616b;
+  --accent: #6d28d9;
+  --focus: #6d28d9;
+  --danger: #c92a2a;
+  --danger-hover: #a82020;
+  --shadow: 0 12px 32px rgba(17, 17, 20, 0.14);
+  --green: #13703a; --green-bg: #e7f6ec;
+  --amber: #865400; --amber-bg: #fdf3d8;
+  --red: #b42318; --red-bg: #fdecea;
+  --blue: #1d56b8; --blue-bg: #e8f0fd;
+  --neutral: #55555f; --neutral-bg: #efeff2;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  color-scheme: light;
+  font: 400 14px/1.5 "DM Sans", system-ui, sans-serif;
+}
+
+.dm-panel[data-theme="dark"] {
+  --btn: #7c3aed;
+  --btn-hover: #6d28d9;
+
+  --bg: #0e0e11;
+  --surface: #151519;
+  --sidebar: #121215;
+  --sunken: #1b1b20;
+  --hover: rgba(255, 255, 255, 0.05);
+  --active: rgba(167, 139, 250, 0.15);
+  --border: #2a2a31;
+  --border-strong: #42424c;
+  --text: #f1f1f4;
+  --muted: #a3a3ae;
+  --accent: #b79dfb;
+  --focus: #a78bfa;
+  --danger: #c92a2a;
+  --danger-hover: #a82020;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --green: #6fd396; --green-bg: rgba(52, 180, 100, 0.15);
+  --amber: #e8bd5a; --amber-bg: rgba(230, 170, 50, 0.15);
+  --red: #f59a90; --red-bg: rgba(230, 80, 70, 0.17);
+  --blue: #93b8f8; --blue-bg: rgba(80, 135, 235, 0.18);
+  --neutral: #c3c3cc; --neutral-bg: rgba(255, 255, 255, 0.09);
+  color-scheme: dark;
+}
+
+.dm-panel :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dm-panel :is(h1, h2, h3, p) { margin: 0; }
+.dm-panel :is(button, select, label) { font: inherit; }
+.dm-panel button:not(:disabled) { cursor: pointer; }
+
+/* ── Helpers ── */
+.dm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dm-muted { color: var(--muted); font-size: 13px; }
+.dm-text { color: var(--muted); }
+.dm-link { color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; }
+.dm-code { font: 500 12px/1.6 ui-monospace, Menlo, monospace; padding: 1px 7px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); background: var(--sunken); }
+.dm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dm-stack { display: flex; flex-direction: column; gap: 20px; }
+.dm-stack.is-narrow { max-width: 900px; }
+.dm-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dm-toolbar > select { width: auto; min-width: 140px; }
