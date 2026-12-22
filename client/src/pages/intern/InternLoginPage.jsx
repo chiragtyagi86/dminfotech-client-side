@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { internApi } from "../../lib/api";
+import AuthLayout from "../../panel/AuthLayout";
+import { Button, Notice, TextField } from "../../panel/ui";
 
 export default function InternLoginPage() {
   const navigate = useNavigate();
@@ -64,54 +66,30 @@ export default function InternLoginPage() {
   }
 
   return (
-    <main className="in-login">
-      <style>{`
-        .in-login{min-height:100vh;display:grid;place-items:center;background:#f5f0eb;padding:24px;font-family:'DM Sans',sans-serif;color:#3a405a;}
-        .in-card{width:min(420px,100%);background:#fff;border:1px solid rgba(104,80,68,.1);border-radius:8px;padding:28px;box-shadow:0 18px 45px rgba(58,64,90,.08);}
-        .in-title{font-family:'Cormorant Garamond',serif;font-size:34px;font-weight:400;margin:0 0 4px;color:#3a405a;}
-        .in-sub{margin:0 0 22px;color:rgba(104,80,68,.58);font-size:13px;}
-        .in-form{display:flex;flex-direction:column;gap:14px;}
-        .in-field{display:flex;flex-direction:column;gap:6px;}
-        .in-field label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:rgba(104,80,68,.45);}
-        .in-field input{border:1px solid rgba(104,80,68,.15);border-radius:8px;padding:12px;font:inherit;color:#3a405a;}
-        .in-btn{border:0;border-radius:8px;background:#3a405a;color:#f9dec9;padding:12px 16px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}
-        .in-btn:disabled{opacity:.7;cursor:not-allowed;}
-        .in-error{background:rgba(192,57,43,.08);color:#c0392b;border-radius:8px;padding:10px 12px;font-size:13px;}
-        .in-message{background:rgba(39,174,96,.1);color:#238b4b;border-radius:8px;padding:10px 12px;font-size:13px;}
-        .in-link{border:0;background:none;color:#3a405a;text-decoration:underline;padding:0;font:inherit;font-size:12px;cursor:pointer;text-align:left;}
-      `}</style>
-      <section className="in-card">
-        <h1 className="in-title">Intern Login</h1>
-        <p className="in-sub">Access attendance, reports, tasks, and your profile.</p>
-        <form className="in-form" onSubmit={handleSubmit}>
-          {error && <div className="in-error">{error}</div>}
-          {message && <div className="in-message">{message}</div>}
-          <div className="in-field">
-            <label>Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </div>
-          <div className="in-field">
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-          </div>
-          <button className="in-btn" disabled={loading}>{loading ? "Signing in..." : "Sign In"}</button>
-          <button type="button" className="in-link" onClick={requestReset} disabled={loading}>Forgot password</button>
-        </form>
+    <AuthLayout
+      headline="Your internship, day by day"
+      points={["Check in and check out", "Send your daily report", "Track tasks, leave and certificates"]}
+      title="Sign in to the intern portal"
+      description="Use the email and password you were given."
+    >
+      <form onSubmit={handleSubmit}>
+        {error && <Notice tone="error">{error}</Notice>}
+        {message && <Notice>{message}</Notice>}
+        <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} required autoFocus />
+        <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} required />
+        <Button type="submit" variant="primary" className="is-block" disabled={loading}>
+          {loading ? "Signing in…" : "Sign in"}
+        </Button>
+        <button type="button" className="dm-link" onClick={requestReset} disabled={loading}>Forgot password?</button>
+      </form>
 
-        {resetToken && (
-          <form className="in-form" onSubmit={handleReset} style={{ marginTop: 18 }}>
-            <div className="in-field">
-              <label>Reset Token</label>
-              <input value={resetToken} onChange={(e) => setResetToken(e.target.value)} required />
-            </div>
-            <div className="in-field">
-              <label>New Password</label>
-              <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
-            </div>
-            <button className="in-btn" disabled={loading}>Reset Password</button>
-          </form>
-        )}
-      </section>
-    </main>
+      {resetToken && (
+        <form onSubmit={handleReset}>
+          <TextField label="Reset token" value={resetToken} onChange={setResetToken} required />
+          <TextField label="New password" type="password" autoComplete="new-password" minLength={8} hint="At least 8 characters" value={newPassword} onChange={setNewPassword} required />
+          <Button type="submit" className="is-block" disabled={loading}>Reset password</Button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

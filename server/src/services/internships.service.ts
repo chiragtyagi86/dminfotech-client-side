@@ -118,6 +118,9 @@ function toDateKey(value: unknown): string {
   return String(value).slice(0, 10);
 }
 
+// The admin panel pages and filters these lists in the browser, so it needs the full history.
+const ADMIN_LIST_LIMIT = 2000;
+
 const REQUIRED_PROFILE_FIELDS = [
   "mobile", "college", "course", "specialization", "resume",
   "aadhaar_card_document", "cancelled_cheque_document",
@@ -487,7 +490,7 @@ export async function getOverview() {
     FROM intern_attendance a
     JOIN interns i ON i.id = a.intern_id
     ORDER BY a.attendance_date DESC, a.created_at DESC
-    LIMIT 80
+    LIMIT ${ADMIN_LIST_LIMIT}
   `);
 
   const [reports] = await db.query<any[]>(`
@@ -496,7 +499,7 @@ export async function getOverview() {
     JOIN interns i ON i.id = r.intern_id
     LEFT JOIN internship_mentors m ON m.id = i.mentor_id
     ORDER BY r.report_date DESC, r.created_at DESC
-    LIMIT 80
+    LIMIT ${ADMIN_LIST_LIMIT}
   `);
 
   const [tasks] = await db.query<any[]>(`
@@ -505,7 +508,7 @@ export async function getOverview() {
     LEFT JOIN interns i ON i.id = t.assigned_to
     LEFT JOIN internship_mentors m ON m.id = t.mentor_id
     ORDER BY t.created_at DESC
-    LIMIT 100
+    LIMIT ${ADMIN_LIST_LIMIT}
   `);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1174,7 +1177,7 @@ export async function listLeaves() {
     FROM intern_leaves l
     JOIN interns i ON i.id = l.intern_id
     ORDER BY l.created_at DESC
-    LIMIT 200
+    LIMIT ${ADMIN_LIST_LIMIT}
   `);
   return rows;
 }
@@ -1307,14 +1310,14 @@ export async function getInternHistory(internId: number, type: "reports" | "task
   await assertProfileComplete(internId);
   if (type === "reports") {
     const [rows] = await db.query<any[]>(
-      "SELECT * FROM intern_work_reports WHERE intern_id=? ORDER BY report_date DESC LIMIT 200",
+      "SELECT * FROM intern_work_reports WHERE intern_id=? ORDER BY report_date DESC LIMIT 1000",
       [internId]
     );
     return { rows };
   }
   if (type === "tasks") {
     const [rows] = await db.query<any[]>(
-      "SELECT * FROM intern_tasks WHERE assigned_to=? ORDER BY deadline IS NULL, deadline ASC, created_at DESC LIMIT 200",
+      "SELECT * FROM intern_tasks WHERE assigned_to=? ORDER BY deadline IS NULL, deadline ASC, created_at DESC LIMIT 1000",
       [internId]
     );
     return { rows };
@@ -1322,7 +1325,7 @@ export async function getInternHistory(internId: number, type: "reports" | "task
   const [rows] = await db.query<any[]>(
     `SELECT *, CASE WHEN check_in IS NOT NULL AND check_out IS NOT NULL
        THEN ROUND(TIME_TO_SEC(TIMEDIFF(check_out, check_in)) / 3600, 2) ELSE NULL END AS working_hours
-     FROM intern_attendance WHERE intern_id=? ORDER BY attendance_date DESC LIMIT 200`,
+     FROM intern_attendance WHERE intern_id=? ORDER BY attendance_date DESC LIMIT 1000`,
     [internId]
   );
   const present = rows.filter((row) => row.status !== "Absent");
@@ -1407,7 +1410,7 @@ export async function issueCertificate(internId: string, adminId?: number) {
 export async function getAdminCertificates() {
   await ensureInternshipSchema();
   const [rows] = await db.query<any[]>(
-    "SELECT * FROM intern_certificates ORDER BY issued_at DESC LIMIT 300"
+    "SELECT * FROM intern_certificates ORDER BY issued_at DESC LIMIT 2000"
   );
   return rows;
 }

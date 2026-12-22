@@ -1,7 +1,10 @@
 // src/admin/services/index.jsx
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminApi } from "../../lib/api";
+import { useFeedback } from "../../panel/context";
+import { useAsync, useFilters } from "../../panel/hooks";
+import { Button, ButtonLink, Card, Cell, EmptyState, FilterBar, IconButton, PageHeader, PanelLoading, StatusPill } from "../../panel/ui";
 
 function getServicesList(payload) {
   if (Array.isArray(payload)) return payload;
@@ -27,196 +30,122 @@ function normalizeService(service = {}) {
 }
 
 export default function AdminServicesPage() {
-  const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { toast, confirm } = useFeedback();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [deletingSlug, setDeletingSlug] = useState(null);
+  const [dragged, setDragged] = useState(null);
+  const [over, setOver] = useState(null);
 
-  useEffect(() => {
-    loadServices();
-  }, []);
+  const { data: services = [], loading, error, reload, setData } = useAsync(async () => {
+    const res = await adminApi.getServices();
+    return getServicesList(res?.data ?? res ?? {})
+      .map(normalizeService)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  });
 
-  async function loadServices() {
-    try {
-      setLoading(true);
-      setError("");
+  const filters = useFilters(services, {
+    search: (svc) => `${svc.title} ${svc.slug}`,
+    selects: [{ key: "status", label: "All statuses", get: (svc) => (svc.published ? "Published" : "Draft"), options: ["Published", "Draft"] }],
+  });
 
-      const res = await adminApi.getServices();
-      const payload = res?.data ?? res ?? {};
-      const list = getServicesList(payload)
-        .map(normalizeService)
-        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
-      setServices(list);
-    } catch (err) {
-      console.error(err);
-      setError(err?.message || "Failed to load services.");
-      setServices([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function move(index, dir) {
-    const swap = index + dir;
-    if (swap < 0 || swap >= services.length) return;
+  async function reorder(from, to) {
+    if (to < 0 || to >= services.length || from === to) return;
 
     const next = [...services];
-    [next[index], next[swap]] = [next[swap], next[index]];
+    next.splice(to, 0, ...next.splice(from, 1));
+    const reordered = next.map((item, i) => ({ ...item, sort_order: i + 1 }));
 
-    const reordered = next.map((item, i) => ({
-      ...item,
-      sort_order: i + 1,
-    }));
-
-    setServices(reordered);
+    setData(reordered);
     setSaving(true);
-
     try {
-      await Promise.all(
-        reordered.map((svc) =>
-          adminApi.updateService(svc.slug, {
-            ...svc,
-            sort_order: svc.sort_order,
-          })
-        )
-      );
+      await Promise.all(reordered.map((svc) => adminApi.updateService(svc.slug, { ...svc, sort_order: svc.sort_order })));
     } catch (e) {
       console.error(e);
-      setError(e?.message || "Failed to save order.");
-      await loadServices();
+      toast.error(e?.message || "Failed to save order.");
+      await reload();
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDelete(slug) {
-    if (!window.confirm("Delete this service?")) return;
+  async function handleDelete(svc) {
+    const ok = await confirm({
+      title: "Delete this service?",
+      body: `“${svc.title}” and its page will be removed from the site.`,
+      confirmLabel: "Delete service",
+      danger: true,
+    });
+    if (!ok) return;
 
     try {
-      setDeletingSlug(slug);
-      await adminApi.deleteService(slug);
-      setServices((prev) => prev.filter((item) => item.slug !== slug));
+      setDeletingSlug(svc.slug);
+      await adminApi.deleteService(svc.slug);
+      setData((prev) => prev.filter((item) => item.slug !== svc.slug));
+      toast.success("Service deleted.");
     } catch (err) {
       console.error(err);
-      alert(err?.message || "Failed to delete");
+      toast.error(err?.message || "Failed to delete service.");
     } finally {
       setDeletingSlug(null);
     }
   }
 
+  const locked = saving || filters.active;
+
+  function drop(index) {
+    if (dragged !== null && !locked) reorder(dragged, index);
+    setDragged(null);
+    setOver(null);
+  }
+
   return (
-    <div className="sv-root">
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap');
-        .sv-root{display:flex;flex-direction:column;gap:24px;animation:svFade 0.4s ease both;}
-        @keyframes svFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-        .sv-topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-        .sv-heading{font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:400;color:#3a405a;margin:0;flex:1;}
-        .sv-new{padding:10px 20px;border-radius:10px;border:none;background:#3a405a;color:#f9dec9;font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:500;letter-spacing:0.09em;text-transform:uppercase;text-decoration:none;}
-        .sv-table{background:#ffffff;border:1px solid rgba(104,80,68,0.09);border-radius:16px;overflow:hidden;}
-        .sv-table-wrap{overflow-x:auto;}
-        .sv-table table{width:100%;border-collapse:collapse;min-width:760px;}
-        .sv-table th{font-family:'DM Sans',sans-serif;font-size:9.5px;font-weight:500;letter-spacing:0.16em;text-transform:uppercase;color:rgba(104,80,68,0.40);padding:14px 20px;text-align:left;border-bottom:1px solid rgba(104,80,68,0.07);background:#fdfaf8;}
-        .sv-table td{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:300;color:#3a405a;padding:16px 20px;border-bottom:1px solid rgba(104,80,68,0.06);vertical-align:middle;}
-        .sv-table tr:last-child td{border-bottom:none;}
-        .sv-order-btns{display:flex;gap:4px;}
-        .sv-order-btn{width:28px;height:28px;border-radius:6px;border:1px solid rgba(104,80,68,0.12);background:#fdfaf8;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;}
-        .sv-order-btn:disabled{opacity:0.30;cursor:default;}
-        .sv-actions{display:flex;gap:8px;flex-wrap:wrap;}
-        .sv-edit{padding:6px 14px;border-radius:7px;border:1px solid rgba(104,80,68,0.14);background:#fdfaf8;font-family:'DM Sans',sans-serif;font-size:11px;color:#3a405a;text-decoration:none;}
-        .sv-del{padding:6px 14px;border-radius:7px;border:1px solid rgba(192,57,43,0.18);background:rgba(192,57,43,0.05);font-family:'DM Sans',sans-serif;font-size:11px;color:#c0392b;cursor:pointer;}
-        .sv-del:disabled{opacity:0.65;cursor:not-allowed;}
-        .sv-badge{display:inline-block;padding:3px 10px;border-radius:20px;font-family:'DM Sans',sans-serif;font-size:10.5px;font-weight:500;}
-        .sv-badge.pub{background:rgba(39,174,96,0.10);color:#27ae60;}
-        .sv-badge.dft{background:rgba(104,80,68,0.08);color:rgba(104,80,68,0.50);}
-        .sv-empty{text-align:center;padding:60px 20px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:300;color:rgba(104,80,68,0.40);}
-        .sv-error{color:#c0392b;}
-      `}</style>
-
-      <div className="sv-topbar">
-        <h1 className="sv-heading">
-          Services
-          {saving && (
-            <span
-              style={{
-                fontFamily: "'DM Sans',sans-serif",
-                fontSize: 12,
-                fontWeight: 300,
-                color: "rgba(104,80,68,0.40)",
-                marginLeft: 10,
+    <div className="dm-stack">
+      <PageHeader
+        title="Services"
+        description={saving ? "Saving order…" : filters.active ? "Clear the filters to change the order." : "Drag a row, or use the arrows, to set the order shown on the site."}
+        actions={<ButtonLink variant="primary" icon={Plus} to="/admin/services/new">New service</ButtonLink>}
+      />
+      <FilterBar {...filters.bar} placeholder="Search services" />
+      {loading && !services.length ? (
+        <PanelLoading />
+      ) : error ? (
+        <Card><EmptyState title="Could not load services" action={<Button size="sm" onClick={reload}>Try again</Button>}>{error}</EmptyState></Card>
+      ) : !filters.rows.length ? (
+        <Card><EmptyState title={filters.active ? "Nothing matches" : "No services yet"}>{filters.active ? "Try another search or filter." : "Add the first service to show it on the site."}</EmptyState></Card>
+      ) : (
+        <ol className="dm-order">
+          {filters.rows.map((svc, i) => (
+            <li
+              key={svc.slug}
+              draggable={!locked}
+              className={over === i && dragged !== i ? "is-over" : ""}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", svc.title);
+                setDragged(i);
               }}
+              onDragOver={(e) => {
+                if (dragged === null) return;
+                e.preventDefault();
+                if (over !== i) setOver(i);
+              }}
+              onDrop={(e) => { e.preventDefault(); drop(i); }}
+              onDragEnd={() => { setDragged(null); setOver(null); }}
             >
-              Saving order…
-            </span>
-          )}
-        </h1>
-        <Link to="/admin/services/new" className="sv-new">
-          + New Service
-        </Link>
-      </div>
-
-      <div className="sv-table">
-        <div className="sv-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Title</th>
-                <th>Slug</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="sv-empty">Loading…</td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={5} className="sv-empty sv-error">{error}</td>
-                </tr>
-              ) : services.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="sv-empty">No services yet.</td>
-                </tr>
-              ) : (
-                services.map((svc, i) => (
-                  <tr key={svc.slug ?? svc.id}>
-                    <td>
-                      <div className="sv-order-btns">
-                        <button className="sv-order-btn" disabled={i === 0 || saving} onClick={() => move(i, -1)}>↑</button>
-                        <button className="sv-order-btn" disabled={i === services.length - 1 || saving} onClick={() => move(i, 1)}>↓</button>
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 400 }}>{svc.title}</td>
-                    <td style={{ color: "rgba(104,80,68,0.45)", fontSize: 12 }}>{svc.slug}</td>
-                    <td>
-                      <span className={`sv-badge ${svc.published ? "pub" : "dft"}`}>
-                        {svc.published ? "Published" : "Draft"}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="sv-actions">
-                        <Link to={`/admin/services/edit/${svc.slug}`} className="sv-edit">Edit</Link>
-                        <button
-                          className="sv-del"
-                          onClick={() => handleDelete(svc.slug)}
-                          disabled={deletingSlug === svc.slug}
-                        >
-                          {deletingSlug === svc.slug ? "Deleting..." : "Delete"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              <GripVertical size={18} className="dm-muted" aria-hidden="true" />
+              <span className="dm-order-no">{services.indexOf(svc) + 1}</span>
+              <Cell title={svc.title} sub={`/services/${svc.slug}`} />
+              <StatusPill status={svc.published ? "Published" : "Draft"} />
+              <div className="dm-row">
+                <IconButton label={`Move ${svc.title} up`} icon={ArrowUp} disabled={i === 0 || locked} onClick={() => reorder(i, i - 1)} />
+                <IconButton label={`Move ${svc.title} down`} icon={ArrowDown} disabled={i === services.length - 1 || locked} onClick={() => reorder(i, i + 1)} />
+                <ButtonLink size="sm" icon={Pencil} to={`/admin/services/edit/${svc.slug}`}>Edit</ButtonLink>
+                <IconButton label={`Delete ${svc.title}`} icon={Trash2} disabled={deletingSlug === svc.slug} onClick={() => handleDelete(svc)} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
